@@ -158,6 +158,113 @@ jobs:
         name: package-windows-ucrt64
         path: dist/*
 
+  windows-official:
+    # Official Octave for Windows (octave.org installer/zip). Everything, including Boost and the
+    # C++ test dependencies, is built with the MinGW GCC bundled in the official distribution so
+    # the module uses the same C++ runtime as Octave. Built for both official variants:
+    # w64 (recommended download) and w64-64 (64-bit indexing).
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    env:
+      OCTAVE_OFFICIAL_VERSION: 11.3.0
+      BOOST_VERSION: 1.86.0
+      GTEST_VERSION: 1.15.2
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: robotraconteur_octave
+    - uses: actions/checkout@v4
+      with:
+        repository: ${{ env.RR_REPO }}
+        ref: ${{ env.RR_REF }}
+        path: robotraconteur
+    - name: cache downloads
+      uses: actions/cache@v4
+      with:
+        path: downloads
+        key: official-downloads-${{ env.OCTAVE_OFFICIAL_VERSION }}-${{ env.BOOST_VERSION }}-${{ env.GTEST_VERSION }}
+    - name: download
+      run: |
+        mkdir -p downloads
+        cd downloads
+        for v in w64 w64-64; do
+          f=octave-$OCTAVE_OFFICIAL_VERSION-$v.7z
+          [ -f $f ] || curl -fsSL -o $f https://ftpmirror.gnu.org/gnu/octave/windows/$f
+        done
+        b=boost_${BOOST_VERSION//./_}.7z
+        [ -f $b ] || curl -fsSL -o $b https://archives.boost.io/release/$BOOST_VERSION/source/$b
+        g=googletest-$GTEST_VERSION.tar.gz
+        [ -f $g ] || curl -fsSL -o $g https://github.com/google/googletest/releases/download/v$GTEST_VERSION/$g
+        ls -la
+    - name: extract
+      run: |
+        for v in w64 w64-64; do 7z x -y -bd -o"octave-$v" downloads/octave-$OCTAVE_OFFICIAL_VERSION-$v.7z > /dev/null; done
+        7z x -y -bd downloads/boost_${BOOST_VERSION//./_}.7z > /dev/null
+        tar xzf downloads/googletest-$GTEST_VERSION.tar.gz
+        ls octave-w64 octave-w64/*
+    - name: toolchain
+      run: |
+        TC=$(cd octave-w64/octave-$OCTAVE_OFFICIAL_VERSION-w64/mingw64/bin && pwd)
+        echo "TC=$TC" >> $GITHUB_ENV
+        echo "TCW=$(cygpath -m "$TC")" >> $GITHUB_ENV
+        "$TC/g++.exe" --version
+        pip install ninja
+    - name: build boost
+      run: |
+        export PATH="$TC:$PATH"
+        cd boost_${BOOST_VERSION//./_}
+        cmd //c "bootstrap.bat gcc" > bootstrap.log 2>&1 || (cat bootstrap.log; exit 1)
+        ./b2 -j2 -d0 toolset=gcc address-model=64 link=static runtime-link=shared threading=multi variant=release \
+          --with-date_time --with-filesystem --with-regex --with-chrono --with-atomic --with-thread \
+          --with-random --with-program_options --with-system --prefix="$GITHUB_WORKSPACE/deps" install
+    - name: build googletest
+      run: |
+        cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$TCW/gcc.exe" \
+          -DCMAKE_CXX_COMPILER="$TCW/g++.exe" -DBUILD_GMOCK=OFF -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/deps" \
+          -S googletest-$GTEST_VERSION -B gtest-build
+        cmake --build gtest-build -j 2 --target install
+    - name: build robotraconteur
+      run: |
+        cmake -G Ninja ${{ env.RR_CMAKE_ARGS }} -DCMAKE_C_COMPILER="$TCW/gcc.exe" -DCMAKE_CXX_COMPILER="$TCW/g++.exe" \
+          -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/deps" -DBoost_USE_STATIC_LIBS=ON -S robotraconteur -B rr-build
+        cmake --build rr-build -j 2 --target ${{ env.RR_TARGETS }}
+    - name: build octave binding
+      run: |
+        for v in w64 w64-64; do
+          OB=$(cygpath -m "$GITHUB_WORKSPACE/octave-$v/octave-$OCTAVE_OFFICIAL_VERSION-$v/mingw64/bin")
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$TCW/gcc.exe" \
+            -DCMAKE_CXX_COMPILER="$TCW/g++.exe" -DMKOCTFILE="$OB/mkoctfile.exe" \
+            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/deps" -DBoost_USE_STATIC_LIBS=ON \
+            -DRR_SOURCE_DIR="$GITHUB_WORKSPACE/robotraconteur" -DRR_BUILD_DIR="$GITHUB_WORKSPACE/rr-build" \
+            -S robotraconteur_octave -B oct-build-$v
+          cmake --build oct-build-$v -j 2
+          objdump -p oct-build-$v/out/Octave/RobotRaconteurOct.oct | grep "DLL Name"
+        done
+    - name: test
+      working-directory: robotraconteur_octave
+      run: |
+        export RR_SOURCE_DIR=$(cygpath -m "$GITHUB_WORKSPACE/robotraconteur")
+        export RR_BUILD_DIR=$(cygpath -m "$GITHUB_WORKSPACE/rr-build")
+        for v in w64 w64-64; do
+          echo "=============== $v ==============="
+          export RR_OCT_OUT=$(cygpath -m "$GITHUB_WORKSPACE/oct-build-$v/out/Octave")
+          export OCTAVE_CLI=$(cygpath -m "$GITHUB_WORKSPACE/octave-$v/octave-$OCTAVE_OFFICIAL_VERSION-$v/mingw64/bin/octave-cli.exe")
+          scripts/run_tests_native.sh || exit 1
+        done
+    - name: package
+      run: |
+        for v in w64 w64-64; do
+          OCTAVE_CLI="$GITHUB_WORKSPACE/octave-$v/octave-$OCTAVE_OFFICIAL_VERSION-$v/mingw64/bin/octave-cli.exe" \
+          PATH="$TC:$PATH" robotraconteur_octave/scripts/make_pkg.sh oct-build-$v/out/Octave dist $v
+        done
+        ls -la dist
+    - uses: actions/upload-artifact@v4
+      with:
+        name: package-windows-official
+        path: dist/*
+
   # Install each package on a clean runner that has only Octave, then run an Octave
   # service/client smoke test against the installed package.
   install-ubuntu:
@@ -213,6 +320,40 @@ jobs:
         install: mingw-w64-ucrt-x86_64-octave
     - name: pkg install
       run: octave-cli --norc --eval "pkg install $(ls dist/*.tar.gz); pkg list"
+    - name: smoke test
+      env:
+        OCT_PRE: "pkg load robotraconteur;"
+      run: test/smoke_installed.sh
+
+  install-windows-official:
+    needs: windows-official
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    env:
+      OCTAVE_OFFICIAL_VERSION: 11.3.0
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [w64, w64-64]
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/download-artifact@v4
+      with:
+        name: package-windows-official
+        path: dist
+    - name: download official octave
+      run: |
+        f=octave-$OCTAVE_OFFICIAL_VERSION-${{ matrix.variant }}.7z
+        curl -fsSL -o $f https://ftpmirror.gnu.org/gnu/octave/windows/$f
+        7z x -y -bd -ooctave $f > /dev/null
+    - name: pkg install
+      run: |
+        export OCTAVE_CLI=$(cygpath -m "$PWD/octave/octave-$OCTAVE_OFFICIAL_VERSION-${{ matrix.variant }}/mingw64/bin/octave-cli.exe")
+        echo "OCTAVE_CLI=$OCTAVE_CLI" >> $GITHUB_ENV
+        PKGFILE=$(cygpath -m "$(ls $PWD/dist/*-${{ matrix.variant }}.tar.gz)")
+        "$OCTAVE_CLI" --norc --eval "pkg install $PKGFILE; pkg list"
     - name: smoke test
       env:
         OCT_PRE: "pkg load robotraconteur;"

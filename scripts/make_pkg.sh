@@ -20,7 +20,7 @@ mkdir -p "$P/inst"
 cp -r "$OUT"/* "$P/inst/"
 case "$PLATFORM" in
   macos*) strip -x "$P/inst/RobotRaconteurOct.oct" ;;
-  windows*) strip --strip-unneeded "$P/inst/RobotRaconteurOct.oct" ;;
+  windows*|w64*) strip --strip-unneeded "$P/inst/RobotRaconteurOct.oct" ;;
 esac
 cp "$ROOT/COPYING" "$P/COPYING"
 cat > "$P/DESCRIPTION" <<DESC
