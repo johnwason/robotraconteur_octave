@@ -209,7 +209,9 @@ jobs:
         TC=$(cd octave-w64/octave-$OCTAVE_OFFICIAL_VERSION-w64/mingw64/bin && pwd)
         echo "TC=$TC" >> $GITHUB_ENV
         echo "TCW=$(cygpath -m "$TC")" >> $GITHUB_ENV
-        "$TC/g++.exe" --version
+        # The bundled GCC needs the DLLs in its own bin directory
+        cygpath -w "$TC" >> $GITHUB_PATH
+        PATH="$TC:$PATH" "$TC/g++.exe" --version
         pip install ninja
     - name: build boost
       run: |
