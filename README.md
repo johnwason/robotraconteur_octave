@@ -60,7 +60,8 @@ Octave. The supported setups are:
 |---|---|---|
 | Linux (Ubuntu 24.04) | apt `octave`, `octave-dev` (8.4) | GCC; apt Boost, OpenSSL, gtest |
 | macOS (arm64) | Homebrew `octave` (11.x) | Apple clang; Homebrew `boost openssl googletest ninja` |
-| Windows | MSYS2 UCRT64 `mingw-w64-ucrt-x86_64-octave` (11.x) | MSYS2 UCRT64 GCC, boost, openssl, gtest, cmake, ninja. The official Octave installer is not supported. MSVC cannot be used. |
+| Windows (official) | octave.org Octave 11.3, `w64` and `w64-64` | The GCC bundled with the official download. Boost and googletest are built from source with it; see the `windows-official` CI job. MSVC cannot be used. |
+| Windows (MSYS2) | MSYS2 UCRT64 `mingw-w64-ucrt-x86_64-octave` (11.x) | MSYS2 UCRT64 GCC, boost, openssl, gtest, cmake, ninja |
 
 The same steps work on every platform. On Windows, run them in the MSYS2 UCRT64 shell.
 
@@ -92,7 +93,9 @@ that has nothing but Octave, and runs an Octave service/client smoke test (`test
 |---|---|---|
 | Ubuntu 24.04 (Octave 8.4) | `octave-robotraconteur_<ver>-1_octave8.4_amd64.deb` | `sudo apt install ./octave-robotraconteur_*.deb` |
 | macOS arm64 (Homebrew Octave 11) | `robotraconteur-<ver>-octave11.3-macos-arm64.tar.gz` | `pkg install robotraconteur-*.tar.gz` then `pkg load robotraconteur` |
-| Windows (MSYS2 UCRT64 Octave 11) | `robotraconteur-<ver>-octave11.3-windows-ucrt64.tar.gz` | `pkg install robotraconteur-*.tar.gz` then `pkg load robotraconteur` |
+| Windows, official octave.org Octave 11.3 (recommended `w64` download) | `robotraconteur-<ver>-octave11.3-w64.tar.gz` | `pkg install robotraconteur-*-w64.tar.gz` then `pkg load robotraconteur` |
+| Windows, official octave.org Octave 11.3 (`w64-64`, 64-bit indexing) | `robotraconteur-<ver>-octave11.3-w64-64.tar.gz` | `pkg install robotraconteur-*-w64-64.tar.gz` then `pkg load robotraconteur` |
+| Windows, MSYS2 UCRT64 Octave 11 | `robotraconteur-<ver>-octave11.3-windows-ucrt64.tar.gz` | `pkg install robotraconteur-*.tar.gz` then `pkg load robotraconteur` |
 
 - **Ubuntu:** the `.deb` uses the system Boost and OpenSSL. apt resolves the dependencies,
   which `dpkg-shlibdeps` computes. The package installs into Octave's site path
@@ -101,6 +104,10 @@ that has nothing but Octave, and runs an Octave service/client smoke test (`test
 - **macOS and Windows:** the tarballs need no libraries besides Octave. Boost and OpenSSL are
   linked statically on macOS. Windows uses static Boost and the Schannel TLS backend. CI checks
   the module's linkage on both.
+- **Official Windows Octave:** the `w64` and `w64-64` packages are built entirely with the MinGW
+  GCC bundled in the official octave.org download: Boost, Robot Raconteur and the module. The
+  module therefore shares Octave's own C++ runtime. Use the package that matches the installed
+  variant. The `windows-ucrt64` package is only for MSYS2's Octave.
 - **Octave version:** a package only works with the Octave major version it was built for, which
   is part of its file name.
 
