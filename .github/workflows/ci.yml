@@ -264,8 +264,14 @@ jobs:
         ls -la dist
     - uses: actions/upload-artifact@v4
       with:
-        name: package-windows-official
-        path: dist/*
+        # For octave-<ver>-w64-installer.exe, the recommended octave.org download
+        name: package-windows-official-w64
+        path: dist/*-w64.tar.gz
+    - uses: actions/upload-artifact@v4
+      with:
+        # For octave-<ver>-w64-64-installer.exe (64-bit indexing)
+        name: package-windows-official-w64-64
+        path: dist/*-w64-64.tar.gz
 
   # Install each package on a clean runner that has only Octave, then run an Octave
   # service/client smoke test against the installed package.
@@ -343,7 +349,7 @@ jobs:
     - uses: actions/checkout@v4
     - uses: actions/download-artifact@v4
       with:
-        name: package-windows-official
+        name: package-windows-official-${{ matrix.variant }}
         path: dist
     - name: download official octave
       run: |
@@ -354,7 +360,7 @@ jobs:
       run: |
         export OCTAVE_CLI=$(cygpath -m "$PWD/octave/octave-$OCTAVE_OFFICIAL_VERSION-${{ matrix.variant }}/mingw64/bin/octave-cli.exe")
         echo "OCTAVE_CLI=$OCTAVE_CLI" >> $GITHUB_ENV
-        PKGFILE=$(cygpath -m "$(ls $PWD/dist/*-${{ matrix.variant }}.tar.gz)")
+        PKGFILE=$(cygpath -m "$(ls $PWD/dist/*.tar.gz)")
         "$OCTAVE_CLI" --norc --eval "pkg install $PKGFILE; pkg list"
     - name: smoke test
       env:
