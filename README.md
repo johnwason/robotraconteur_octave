@@ -104,6 +104,15 @@ that has nothing but Octave, and runs an Octave service/client smoke test (`test
 - **macOS and Windows:** the tarballs need no libraries besides Octave. Boost and OpenSSL are
   linked statically on macOS. Windows uses static Boost and the Schannel TLS backend. CI checks
   the module's linkage on both.
+- **Loading:** `pkg install` does not put the package on the path. Octave removed package
+  autoloading, so `pkg load robotraconteur` is needed in each session. To load it at startup,
+  add that line to a startup file:
+  - just for the current user: `~/.octaverc`, which on Windows is `%USERPROFILE%\.octaverc`
+  - for all users of an installation:
+    `<Octave dir>\mingw64\share\octave\site\m\startup\octaverc` on the official Windows
+    Octave, or `/usr/share/octave/site/m/startup/octaverc` on Linux.
+
+  The Ubuntu `.deb` does not use `pkg` and is on the path without this step.
 - **Official Windows Octave:** the `w64` and `w64-64` packages are built entirely with the MinGW
   GCC bundled in the official octave.org download: Boost, Robot Raconteur and the module. The
   module therefore shares Octave's own C++ runtime. Use the package that matches the installed
