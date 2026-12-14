@@ -4,7 +4,7 @@ function run_tests(tests)
 %   localhost:22222 (see scripts/test.sh). Exits Octave with status 0 on
 %   success and 1 on failure when run non-interactively.
 if nargin < 1
-  tests = {'basic', 'test1', 'test2', 'rate', 'emptyarray', 'memdims', 'objref', 'subscription', 'warnformat', 'timeout', 'server', 'stress', 'lifecycle'};
+  tests = {'basic', 'test1', 'test2', 'rate', 'emptyarray', 'memdims', 'objref', 'subscription', 'warnformat', 'timeout', 'json', 'server', 'stress', 'lifecycle'};
 end
 url1 = 'rr+tcp://localhost:22222?service=RobotRaconteurTestService';
 url2 = 'rr+tcp://localhost:22222?service=RobotRaconteurTestService2';
@@ -33,6 +33,8 @@ for i = 1:numel(tests)
         RobotRaconteurMatlabSubscriptionClientTest(url2);
       case 'timeout'
         RobotRaconteurMatlabTimeoutTest(url2);
+      case 'json'
+        RobotRaconteurMatlabJsonTest(url2);
       case 'stress'
         OctaveStressTest(url1);
       case 'lifecycle'

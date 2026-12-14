@@ -131,6 +131,68 @@ static boost::shared_ptr<T> find_obj(M& lock_, std::map<int32_t, boost::shared_p
     return e1->second;
 }
 
+static boost::shared_ptr<TypeDefinition> JsonValueTypeDefinition(const std::string& type)
+{
+    boost::shared_ptr<TypeDefinition> tdef = boost::make_shared<TypeDefinition>();
+    tdef->FromString(type + " value");
+    return tdef;
+}
+
+static bool JsonOptionField(const octave_scalar_map& opts, const char* name, double& value)
+{
+    if (!opts.isfield(name))
+        return false;
+    octave_value f = opts.getfield(name);
+    if (f.isempty())
+        return false;
+    if (!(f.isnumeric() || f.islogical()) || f.numel() != 1)
+        throw InvalidArgumentException(std::string("JSON option ") + name + " must be a scalar");
+    value = f.double_value();
+    return true;
+}
+
+// Codec for the node, with the options of an optional struct with the fields indent, use_base64,
+// base64_array_length_threshold, embed_service_definitions and client_stub. client_stub is
+// double([objecttype stubid]) of a client, set by RobotRaconteur.m from the client option: the
+// service definitions pulled by the client are added to the codec, and the client is returned in
+// stub to pack and unpack values
+static boost::shared_ptr<JsonCodec> CreateJsonCodec(const octave_value& opts, RR_SHARED_PTR<ServiceStub>& stub)
+{
+    boost::shared_ptr<JsonCodec> codec = boost::make_shared<JsonCodec>(RobotRaconteurNode::sp());
+    stub.reset();
+    if (!opts.is_defined() || opts.isempty())
+        return codec;
+    if (!opts.isstruct() || opts.numel() != 1)
+        throw InvalidArgumentException("JSON options must be a struct");
+    octave_scalar_map m = opts.scalar_map_value();
+    double v = 0;
+    if (JsonOptionField(m, "indent", v))
+        codec->SetIndent(boost::numeric_cast<int32_t>(v));
+    if (JsonOptionField(m, "use_base64", v))
+        codec->SetUseBase64(v != 0);
+    if (JsonOptionField(m, "base64_array_length_threshold", v))
+        codec->SetBase64ArrayLengthThreshold(boost::numeric_cast<int32_t>(v));
+    if (JsonOptionField(m, "embed_service_definitions", v))
+        codec->SetEmbedServiceDefinitions(v != 0);
+    if (m.isfield("client_stub") && !m.getfield("client_stub").isempty())
+    {
+        octave_value f = m.getfield("client_stub");
+        if (!f.isnumeric() || f.numel() != 2)
+            throw InvalidArgumentException("JSON option client must be a Robot Raconteur client object");
+        NDArray d = f.array_value();
+        if (boost::numeric_cast<int32_t>(d(0)) != RR_OCT_STUB)
+            throw InvalidArgumentException("JSON option client must be a Robot Raconteur client object");
+        boost::shared_ptr<OctServiceStub> client = FindStub(boost::numeric_cast<int32_t>(d(1)));
+        std::vector<std::string> types = RobotRaconteurNode::s()->GetPulledServiceTypes(client);
+        for (size_t i = 0; i < types.size(); i++)
+        {
+            codec->AddServiceDefinition(RobotRaconteurNode::s()->GetPulledServiceType(client, types[i])->ServiceDef());
+        }
+        stub = client;
+    }
+    return codec;
+}
+
 static octave_value DoCommand(const std::string& command, const octave_value_list& args)
 {
     int nrhs = args.length();
@@ -502,6 +564,44 @@ static octave_value DoCommand(const std::string& command, const octave_value_lis
 
         RobotRaconteurNode::s()->RegisterServiceType(m);
         return octave_value();
+    }
+
+    if (command == "JsonEncodeValue" || command == "JsonEncodeDocument")
+    {
+        check_args(args, 3, 4, command);
+        std::string type = ovToString(args(2));
+        RR_SHARED_PTR<ServiceStub> stub;
+        boost::shared_ptr<JsonCodec> codec = CreateJsonCodec(arg_or_undef(args, 3), stub);
+        RR_INTRUSIVE_PTR<MessageElement> el = PackOvToMessageElement(args(1), JsonValueTypeDefinition(type), stub);
+        if (command == "JsonEncodeValue")
+            return octave_value(codec->EncodeValue(el, type));
+        return octave_value(codec->EncodeDocument(el, type));
+    }
+
+    if (command == "JsonDecodeValue")
+    {
+        check_args(args, 3, 4, command);
+        std::string json = ovToString(args(1));
+        std::string type = ovToString(args(2));
+        RR_SHARED_PTR<ServiceStub> stub;
+        boost::shared_ptr<JsonCodec> codec = CreateJsonCodec(arg_or_undef(args, 3), stub);
+        RR_INTRUSIVE_PTR<MessageElement> el = codec->DecodeValue(json, type);
+        return UnpackMessageElementToOv(el, JsonValueTypeDefinition(type), stub);
+    }
+
+    if (command == "JsonDecodeDocument")
+    {
+        // Returns {value, type}
+        check_args(args, 2, 3, command);
+        std::string json = ovToString(args(1));
+        RR_SHARED_PTR<ServiceStub> stub;
+        boost::shared_ptr<JsonCodec> codec = CreateJsonCodec(arg_or_undef(args, 2), stub);
+        std::string type;
+        RR_INTRUSIVE_PTR<MessageElement> el = codec->DecodeDocument(json, type);
+        Cell ret(1, 2);
+        ret(0) = UnpackMessageElementToOv(el, JsonValueTypeDefinition(type), stub);
+        ret(1) = octave_value(type);
+        return octave_value(ret);
     }
 
     if (command == "StartLocalServer" || command == "StartLocalClient")
