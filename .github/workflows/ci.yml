@@ -8,7 +8,7 @@ on:
 env:
   # Upstream Robot Raconteur commit the binding is built against
   RR_REPO: robotraconteur/robotraconteur
-  RR_REF: 124b1cb802a3784e92e1807015218dfde7f5c8a7
+  RR_REF: 6777bf68772cd88470f3cd7d3b1e03e152e8a830
   RR_CMAKE_ARGS: >-
     -DBUILD_GEN=ON -DBUILD_TESTING=ON -DBUILD_DOCUMENTATION=OFF
     -DBUILD_PYTHON=OFF -DBUILD_PYTHON3=OFF -DBUILD_NET=OFF -DBUILD_JAVA=OFF
