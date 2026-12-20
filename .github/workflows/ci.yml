@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
 
 env:
-  # Upstream Robot Raconteur commit the binding is built against
+  # Upstream Robot Raconteur commit the binding is built against (release 1.4.0)
   RR_REPO: robotraconteur/robotraconteur
-  RR_REF: 6777bf68772cd88470f3cd7d3b1e03e152e8a830
+  RR_REF: e1e423a4ccebfba22c4548763ca777ccdda6314e
   RR_CMAKE_ARGS: >-
     -DBUILD_GEN=ON -DBUILD_TESTING=ON -DBUILD_DOCUMENTATION=OFF
     -DBUILD_PYTHON=OFF -DBUILD_PYTHON3=OFF -DBUILD_NET=OFF -DBUILD_JAVA=OFF
